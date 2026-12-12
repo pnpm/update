@@ -331,3 +331,13 @@ teardown() {
   [ "$status" -eq 0 ]
   grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
 }
+
+@test "directories: an exported CDPATH does not disturb the directory lookup" {
+  export CDPATH=.
+  export DIRECTORIES=$'.\ntools'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}

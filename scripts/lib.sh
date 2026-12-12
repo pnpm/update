@@ -66,6 +66,9 @@ node_major_from_manifest() {
 # don't leak into the caller. Errors go to stderr as GitHub annotations, since
 # stdout is the result.
 resolve_directories() (
+  # With CDPATH set, `cd` prints the directory it lands in, which would end up
+  # in the captured physical path.
+  unset CDPATH
   set +f
   shopt -s nullglob
   shopt -s globstar 2>/dev/null || true

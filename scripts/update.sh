@@ -10,6 +10,9 @@
 set -euo pipefail
 # Keep patterns like "@types/*" from glob-expanding against the repo.
 set -f
+# With CDPATH set, `cd` prints the directory it lands in, corrupting the paths
+# captured from `cd ... && pwd` below.
+unset CDPATH
 # Absolute, because the update changes into each directory.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib.sh

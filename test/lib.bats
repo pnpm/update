@@ -252,3 +252,13 @@ teardown() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"::error::"*"newline"* ]]
 }
+
+@test "resolve_directories: an exported CDPATH does not disturb the lookup" {
+  cd "$TMP"
+  mkdir -p tools
+  export CDPATH=.
+  run resolve_directories tools
+  unset CDPATH
+  [ "$status" -eq 0 ]
+  [ "$output" = tools ]
+}
