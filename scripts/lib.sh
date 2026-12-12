@@ -101,7 +101,9 @@ resolve_directories() (
           case "/$match/" in
             */node_modules/*) continue ;;
           esac
-          [ -d "$match" ] && [ -f "$match/package.json" ] || continue
+          if [ ! -d "$match" ] || [ ! -f "$match/package.json" ]; then
+            continue
+          fi
           matched=1
           emit "$match"
         done
