@@ -427,3 +427,23 @@ teardown() {
   grep -Fqx '/: audit --fix=update' "$PNPM_CWD_LOG"
   grep -Fqx '/tools: audit --fix=update' "$PNPM_CWD_LOG"
 }
+
+@test "audit: a changesets repository gets a notice that no changeset is generated" {
+  export UPDATE_DEPS=audit
+  mkdir .changeset
+  echo '{}' > .changeset/config.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No changeset is generated"* ]]
+}
+
+@test "audit: no changeset notice without changesets or with changesets=false" {
+  export UPDATE_DEPS=audit
+  run bash "$SCRIPT"
+  [[ "$output" != *"No changeset is generated"* ]]
+  mkdir .changeset
+  echo '{}' > .changeset/config.json
+  export CHANGESETS=false
+  run bash "$SCRIPT"
+  [[ "$output" != *"No changeset is generated"* ]]
+}

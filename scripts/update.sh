@@ -54,6 +54,11 @@ audit_fix() {
     # A bare `--fix` means "override" in every pnpm version that has the flag.
     pnpm audit --fix
   fi
+  # `pnpm audit --fix` has no counterpart of `pnpm update --changeset`, so a
+  # fix to a production dependency is not released unless someone adds one.
+  if [ "$CHANGESETS" = "true" ] && [ -f .changeset/config.json ]; then
+    echo "::notice::No changeset is generated when update-deps is \"audit\": pnpm audit cannot create one. Add a changeset to the pull request if the fixes should be released."
+  fi
   # Apply the added overrides to the lockfile. Not frozen (the CI default):
   # the lockfile is meant to change here.
   pnpm install --no-frozen-lockfile

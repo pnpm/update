@@ -172,6 +172,11 @@ lockfile (`refresh-lockfile` is ignored) and only bumps pnpm and Node.js when
 `update-pnpm` / `node` are set explicitly. `exclude`, `changesets`, and
 `github-actions` do not apply.
 
+Unlike a regular update, this mode does not generate a changeset: `pnpm audit`
+has no counterpart of `pnpm update --changeset`. In a repository that releases
+with changesets, add one to the pull request when a fixed dependency is a
+production dependency of a published package.
+
 The `branch`, `commit-message`, `pr-title`, and `pr-body` defaults are
 different in this mode (the branch is `chore/fix-vulnerabilities`), so the
 same repository can run a security-only job next to a regular update job
