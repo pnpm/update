@@ -239,3 +239,16 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "resolve_directories: a symlink to a directory with a newline in its path is an error" {
+  cd "$TMP"
+  mkdir -p tools $'tools\n' $'parent\n/child'
+  ln -s $'tools\n' trailing
+  ln -s $'parent\n/child' nested
+  run resolve_directories $'tools\ntrailing'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"newline"* ]]
+  run resolve_directories nested
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"newline"* ]]
+}

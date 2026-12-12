@@ -108,6 +108,11 @@ and updating it would update the workspace instead. The action fails for such
 a directory: list the workspace root, or give the directory its own
 `pnpm-workspace.yaml` (an empty one is enough).
 
+That file only stops the nested project from finding the parent workspace. If
+the parent workspace's `packages` patterns also match the nested directory
+(for example `packages: ['**']`), the parent still treats it as one of its
+packages and updates it as well, so exclude it there (`'!tools'`).
+
 The other inputs apply to every directory, with two exceptions:
 `github-actions` only takes effect for the repository root (`.`), and
 `post-update` and `verify` run once, from the repository root, after all

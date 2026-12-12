@@ -77,7 +77,18 @@ resolve_directories() (
     while [ "${dir#./}" != "$dir" ]; do dir="${dir#./}"; done
     while [ "${dir%/}" != "$dir" ] && [ "$dir" != / ]; do dir="${dir%/}"; done
     [ -n "$dir" ] || dir=.
-    physical="$(cd -- "$dir" && pwd -P)" || exit 1
+    # The trailing "x" keeps command substitution from stripping newlines
+    # that end the path, which would make distinct directories look alike.
+    physical="$(cd -- "$dir" && pwd -P && printf x)" || exit 1
+    physical="${physical%$'\n'x}"
+    # The result is line-oriented, and the callers read paths back through
+    # command substitution, so neither spelling may contain a newline.
+    case "$dir$physical" in
+      *$'\n'*)
+        echo "::error::The directories input selects a directory whose path contains a newline." >&2
+        exit 1
+        ;;
+    esac
     case "$seen" in
       *$'\n'"$physical"$'\n'*) return 0 ;;
     esac
@@ -107,14 +118,6 @@ resolve_directories() (
           if [ ! -d "$match" ] || [ ! -f "$match/package.json" ]; then
             continue
           fi
-          # The result is line-oriented, so such a name would be read back as
-          # two directories.
-          case "$match" in
-            *$'\n'*)
-              echo "::error::The directories pattern \"${entry}\" matches a directory whose name contains a newline." >&2
-              exit 1
-              ;;
-          esac
           matched=1
           emit "$match"
         done
