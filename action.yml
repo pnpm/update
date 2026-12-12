@@ -183,7 +183,12 @@ runs:
         UPDATE_PNPM: ${{ inputs.update-pnpm }}
         UPDATE_PNPM_MINIMUM_RELEASE_AGE: ${{ inputs.update-pnpm-minimum-release-age }}
         NODE: ${{ inputs.node }}
-      run: bash "$GITHUB_ACTION_PATH/scripts/update.sh"
+      run: |
+        # GitHub-hosted runners ship Python 3 as `python3`, except on Windows,
+        # where it is `python`. -I keeps the repository's own Python setup
+        # (PYTHONPATH and friends) from leaking into the action.
+        if python3 -c '' 2>/dev/null; then python=python3; else python=python; fi
+        "$python" -I "$GITHUB_ACTION_PATH/scripts/update.py"
 
     - name: Run post-update commands
       if: ${{ inputs.post-update != '' }}

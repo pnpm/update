@@ -17,7 +17,8 @@ every feature of your workspace: catalogs, patched dependencies, config
 dependencies, overrides, and anything pnpm learns in the future.
 
 The action expects pnpm (and a runtime, if your project needs one for
-verification) to already be set up — pair it with [`pnpm/setup`].
+verification) to already be set up — pair it with [`pnpm/setup`]. The action
+itself runs on Python 3 (3.9 or later), which GitHub-hosted runners ship.
 
 ## Usage
 
@@ -97,7 +98,8 @@ in a single pull request.
 Entries may be globs (`*`, `?`, `[...]`, and `**` for any depth). A glob
 expands to the matching directories that contain a `package.json`; anything
 inside `node_modules` is skipped. As in a shell, `*` does not match names
-starting with a dot, so spell hidden directories out (`.config/*`). A
+starting with a dot, so spell hidden directories out (`.config/*`), and `**`
+does not descend into symlinked directories. A
 directory that does not exist, or a glob that matches nothing, fails the run
 before anything is updated.
 
@@ -185,26 +187,29 @@ without one overwriting the other's pull request. Give the two jobs different
 
 ## Development
 
-The action's logic lives in `scripts/` so it can be tested outside of a live
-workflow:
+The action's logic lives in `scripts/update.py`, so it can be tested outside
+of a live workflow. It is plain Python 3 (3.9 or later) using only the standard
+library: nothing to install or build.
 
-- `scripts/lib.sh` — pure helpers (update-argument construction, `update-deps`
-  and `audit-fix` validation, `directories` resolution, Node.js-major extraction), unit-tested in `test/lib.bats`.
-- `scripts/update.sh` — the whole "Update dependencies" step, driven end-to-end
-  in `test/update.bats` against a stubbed `pnpm` (`test/stubs/pnpm`) that
-  records the commands it would run.
+- `scripts/update.py` — the whole "Update dependencies" step, plus its helpers
+  (update-argument construction, input validation, `directories` resolution,
+  Node.js-major extraction, the lockfile refresh).
+- `test/test_helpers.py` — unit tests of the helpers.
+- `test/test_update.py` — drives the whole step end-to-end against a stubbed
+  `pnpm` (`test/stubs/pnpm`) that records the commands it would run.
+- `test/test_refresh_lockfile.py` — runs the lockfile refresh against a real
+  pnpm and a local registry. Skipped unless `PNPM_TEST_BINARY` is set; it
+  requires a pnpm build that supports the loaded linker.
 
-Run the checks with [shellcheck](https://www.shellcheck.net) and
-[bats](https://github.com/bats-core/bats-core):
+Run the tests with:
 
 ```sh
-shellcheck scripts/*.sh
-bats test/
-PNPM_TEST_BINARY=/path/to/pnpm node --test test/refresh-lockfile.test.mjs
+python3 -m unittest discover -s test
+PNPM_TEST_BINARY=/path/to/pnpm python3 -m unittest discover -s test
 ```
 
-CI runs shellcheck and bats on every push and pull request. The lockfile
-refresh tests require a pnpm build that supports the loaded linker.
+CI runs the first command on every push and pull request, with the oldest
+supported and the current Python.
 
 ## Inputs
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test stub for `pnpm`: records every invocation to $PNPM_LOG (prefixed with
 # PNPM_CONFIG_MINIMUM_RELEASE_AGE=<value> when that variable is set, so tests
-# can assert on its scoping) and answers the few queries scripts/update.sh
+# can assert on its scoping) and answers the few queries scripts/update.py
 # makes. Behavior is tuned via env vars:
 #   STUB_SUPPORTS_CHANGESET  "1" (default) => `update --help` lists --changeset
 #   STUB_FAIL_UPDATE         "1" => `pnpm update <args>` exits non-zero

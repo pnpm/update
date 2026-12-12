@@ -11,16 +11,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Python the action supports, and the current one.
+        python: ['3.9', '3.x']
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-python@v5
         with:
-          version: latest
-      # ubuntu runners ship shellcheck; lint the real bash scripts (the action's
-      # thin ${{ }} wiring steps aren't shell to check).
-      - name: Shellcheck the scripts
-        run: shellcheck scripts/*.sh
-      # Fetch and run bats with pnpm's own `pnx` (= `pnpm dlx`), dogfooding pnpm
-      # instead of npm's npx.
+          python-version: ${{ matrix.python }}
+      # The tests stub pnpm, so nothing else needs installing.
       - name: Run unit and integration tests
-        run: pnx bats test/
+        run: python -m unittest discover -s test -v
