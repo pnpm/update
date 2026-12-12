@@ -285,3 +285,59 @@ teardown() {
   [ "$status" -ne 0 ]
   ! grep -Fq '/: update --recursive' "$PNPM_CWD_LOG"
 }
+
+@test "directories: an explicitly empty input fails instead of updating the root" {
+  export DIRECTORIES=''
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+  [ ! -s "$PNPM_LOG" ]
+}
+
+@test "directories: an unset input defaults to the root" {
+  unset DIRECTORIES
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}
+
+@test "directories: aliases of one directory are updated once" {
+  export DIRECTORIES=$'tools\ntools/.\nlink'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  ln -s tools link
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'update --recursive' "$PNPM_CWD_LOG")" -eq 1 ]
+}
+
+@test "directories: a directory inside an enclosing workspace fails before anything is updated" {
+  export DIRECTORIES=$'.\npackages/a'
+  mkdir -p packages/a
+  printf '%s' '{}' > packages/a/package.json
+  touch pnpm-workspace.yaml
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"packages/a"*"belongs to the pnpm workspace"* ]]
+  [ ! -s "$PNPM_LOG" ]
+}
+
+@test "directories: a nested project with its own pnpm-workspace.yaml is independent" {
+  export DIRECTORIES=$'.\ntools'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  touch pnpm-workspace.yaml tools/pnpm-workspace.yaml
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}
+
+@test "directories: an exported CDPATH does not disturb the directory lookup" {
+  export CDPATH=.
+  export DIRECTORIES=$'.\ntools'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}
