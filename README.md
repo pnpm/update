@@ -74,6 +74,38 @@ token the push fails as soon as an action needs updating.
 GitHub Actions updates ride along with the dependency update, so they only
 happen when `update-deps` is `latest` or `ranges` (not `false`).
 
+## Updating several projects
+
+By default the action updates the pnpm project in the repository root — for a
+workspace, that covers every package in it. If the repository holds other,
+independent pnpm projects (directories with their own `pnpm-lock.yaml`, such
+as a tools directory or examples), list them in `directories`, one per line:
+
+```yaml
+      - uses: pnpm/update@v0
+        with:
+          directories: |
+            .
+            .config/tools
+            examples/*
+```
+
+Every directory gets the whole update pass — the pnpm self-update, the Node.js
+bump, the lockfile refresh, and the dependency update — and all changes land
+in a single pull request.
+
+Entries may be globs (`*`, `?`, `[...]`, and `**` for any depth). A glob
+expands to the matching directories that contain a `package.json`; anything
+inside `node_modules` is skipped. As in a shell, `*` does not match names
+starting with a dot, so spell hidden directories out (`.config/*`). A
+directory that does not exist, or a glob that matches nothing, fails the run
+before anything is updated.
+
+The other inputs apply to every directory, with two exceptions:
+`github-actions` only takes effect for the repository root (`.`), and
+`post-update` and `verify` run once, from the repository root, after all
+directories are updated.
+
 ## Refreshing the lockfile only
 
 To refresh the lockfile to the latest versions matching your `package.json`
@@ -103,7 +135,7 @@ The action's logic lives in `scripts/` so it can be tested outside of a live
 workflow:
 
 - `scripts/lib.sh` — pure helpers (update-argument construction, `update-deps`
-  validation, Node.js-major extraction), unit-tested in `test/lib.bats`.
+  validation, `directories` resolution, Node.js-major extraction), unit-tested in `test/lib.bats`.
 - `scripts/update.sh` — the whole "Update dependencies" step, driven end-to-end
   in `test/update.bats` against a stubbed `pnpm` (`test/stubs/pnpm`) that
   records the commands it would run.
@@ -127,6 +159,7 @@ refresh tests require a pnpm build that supports the loaded linker.
 | `token` | `github.token` | Token used to push the branch and create the PR. PRs created with the default `GITHUB_TOKEN` don't trigger other workflows; pass a GitHub App token or PAT if you want CI to run on the PR. With `github-actions` enabled, the token must also carry the `workflow` scope (PAT) or `workflows: write` (App) to push workflow-file changes. |
 | `branch` | `chore/update-dependencies` | Branch the updates are pushed to (force-pushed on every run, so at most one update PR stays open). |
 | `base` | repository default branch | Branch the updates are based on and the pull request targets. |
+| `directories` | `.` | Directories to update, one per line, relative to the repository root: every independent pnpm project (with its own `pnpm-lock.yaml`) in the repository. Globs (`*`, `?`, `[...]`, `**`) expand to the matching directories that contain a `package.json`. See [Updating several projects](#updating-several-projects). |
 | `update-deps` | `latest` | How to update dependencies: `latest` ignores `package.json` ranges, `ranges` stays within them, `false` skips manifest updates entirely. |
 | `refresh-lockfile` | `true` | Delete `pnpm-lock.yaml` and `node_modules` before updating, so the whole graph — including transitive dependencies — is freshly resolved. Set to `false` to keep existing resolutions where possible. |
 | `exclude` | — | Whitespace-separated package name patterns whose ranges should not be updated, e.g. `typescript @types/*`. With `refresh-lockfile`, excluded packages are still re-resolved within their kept ranges. |

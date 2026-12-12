@@ -108,3 +108,88 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+# --- resolve_directories --------------------------------------------------
+
+@test "resolve_directories: the default resolves to the current directory" {
+  cd "$TMP"
+  run resolve_directories .
+  [ "$status" -eq 0 ]
+  [ "$output" = . ]
+}
+
+@test "resolve_directories: keeps input order, trims, and drops duplicates" {
+  cd "$TMP"
+  mkdir -p a b
+  run resolve_directories $'  ./b/ \r\n\n.\na\nb\n./'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = b ]
+  [ "${lines[1]}" = . ]
+  [ "${lines[2]}" = a ]
+  [ "${#lines[@]}" -eq 3 ]
+}
+
+@test "resolve_directories: a glob keeps only directories with a package.json" {
+  cd "$TMP"
+  mkdir -p tools/a tools/b tools/empty tools/node_modules
+  touch tools/a/package.json tools/b/package.json tools/node_modules/package.json tools/file
+  run resolve_directories 'tools/*'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = tools/a ]
+  [ "${lines[1]}" = tools/b ]
+  [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "resolve_directories: ** recurses and skips node_modules" {
+  cd "$TMP"
+  mkdir -p x/y/z x/node_modules/dep
+  touch x/package.json x/y/z/package.json x/node_modules/dep/package.json
+  run resolve_directories 'x/**'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = x ]
+  [ "${lines[1]}" = x/y/z ]
+  [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "resolve_directories: paths with spaces survive" {
+  cd "$TMP"
+  mkdir -p 'my tools/a'
+  touch 'my tools/a/package.json'
+  run resolve_directories $'my tools\nmy tools/*'
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = 'my tools' ]
+  [ "${lines[1]}" = 'my tools/a' ]
+}
+
+@test "resolve_directories: works when the caller disabled globbing" {
+  cd "$TMP"
+  mkdir -p tools/a
+  touch tools/a/package.json
+  set -f
+  run resolve_directories 'tools/*'
+  set +f
+  [ "$status" -eq 0 ]
+  [ "$output" = tools/a ]
+}
+
+@test "resolve_directories: a missing plain directory is an error" {
+  cd "$TMP"
+  run resolve_directories missing
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"missing"* ]]
+}
+
+@test "resolve_directories: a glob matching nothing is an error" {
+  cd "$TMP"
+  mkdir -p tools/empty
+  run resolve_directories 'tools/*'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"tools/*"* ]]
+}
+
+@test "resolve_directories: an empty input is an error" {
+  cd "$TMP"
+  run resolve_directories $'\n  \n'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+}

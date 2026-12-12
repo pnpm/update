@@ -21,6 +21,19 @@ inputs:
   base:
     description: 'Branch the updates are based on and the pull request targets.'
     default: ${{ github.event.repository.default_branch }}
+  directories:
+    description: >-
+      Directories to update, one per line, relative to the repository root.
+      List every independent pnpm project (a directory with its own
+      pnpm-lock.yaml) the repository holds; packages of a workspace are
+      already covered by the workspace root. Each directory gets the whole
+      update pass: the pnpm self-update, the Node.js bump, the lockfile
+      refresh, and the dependency update. Entries may be globs (`*`, `?`,
+      `[...]`, `**`), which expand to the matching directories that contain a
+      package.json, skipping node_modules. A missing directory or a glob
+      without matches fails the run. GitHub Actions updates only run for the
+      repository root (".").
+    default: '.'
   update-deps:
     description: >-
       How to update dependencies with `pnpm update`. "latest" updates them to
@@ -134,6 +147,7 @@ runs:
     - name: Update dependencies
       shell: bash
       env:
+        DIRECTORIES: ${{ inputs.directories }}
         UPDATE_DEPS: ${{ inputs.update-deps }}
         REFRESH_LOCKFILE: ${{ inputs.refresh-lockfile }}
         EXCLUDE: ${{ inputs.exclude }}
