@@ -10,17 +10,17 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The action runs on the Python the runner ships, so that is what the
+        # tests use: no setup step. ubuntu-22.04 has the oldest one (3.10).
+        os: [ubuntu-22.04, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: latest
-      # ubuntu runners ship shellcheck; lint the real bash scripts (the action's
-      # thin ${{ }} wiring steps aren't shell to check).
-      - name: Shellcheck the scripts
-        run: shellcheck scripts/*.sh
-      # Fetch and run bats with pnpm's own `pnx` (= `pnpm dlx`), dogfooding pnpm
-      # instead of npm's npx.
+      # The tests stub pnpm, so nothing needs installing.
       - name: Run unit and integration tests
-        run: pnx bats test/
+        run: |
+          python3 --version
+          python3 -I -m unittest discover -s test -v
