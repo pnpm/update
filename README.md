@@ -18,7 +18,7 @@ dependencies, overrides, and anything pnpm learns in the future.
 
 The action expects pnpm (and a runtime, if your project needs one for
 verification) to already be set up — pair it with [`pnpm/setup`]. The action
-itself runs on Python 3 (3.9 or later), which GitHub-hosted runners ship.
+itself runs on the Python 3 that GitHub-hosted runners ship (3.10 or later).
 
 ## Usage
 
@@ -188,8 +188,8 @@ without one overwriting the other's pull request. Give the two jobs different
 ## Development
 
 The action's logic lives in `scripts/update.py`, so it can be tested outside
-of a live workflow. It is plain Python 3 (3.9 or later) using only the standard
-library: nothing to install or build.
+of a live workflow. It is plain Python 3 (3.10 or later) using only the
+standard library: nothing to install or build.
 
 - `scripts/update.py` — the whole "Update dependencies" step, plus its helpers
   (update-argument construction, input validation, `directories` resolution,
@@ -208,8 +208,8 @@ python3 -m unittest discover -s test
 PNPM_TEST_BINARY=/path/to/pnpm python3 -m unittest discover -s test
 ```
 
-CI runs the first command on every push and pull request, with the oldest
-supported and the current Python.
+CI runs the first command on every push and pull request, with the Python
+preinstalled on the oldest and the newest Ubuntu runner image.
 
 ## Inputs
 

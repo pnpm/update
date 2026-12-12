@@ -7,8 +7,8 @@ install), and generate a changeset. With update-deps=audit the pass instead only
 fixes the vulnerabilities `pnpm audit` reports.
 
 Inputs arrive as environment variables (set by action.yml). Only the standard
-library is used, and the code has to run on every Python 3 a GitHub runner may
-ship (3.9 and later), so there is nothing to install or build.
+library is used, and the code has to run on every Python 3 a GitHub-hosted
+runner ships (3.10 and later), so there is nothing to install or build.
 
 The helpers are unit-tested in test/test_helpers.py; the whole step is driven in
 test/test_update.py against a stubbed `pnpm` (test/stubs/pnpm).

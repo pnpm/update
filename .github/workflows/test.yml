@@ -10,17 +10,17 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Python the action supports, and the current one.
-        python: ['3.9', '3.x']
+        # The action runs on the Python the runner ships, so that is what the
+        # tests use: no setup step. ubuntu-22.04 has the oldest one (3.10).
+        os: [ubuntu-22.04, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      # The tests stub pnpm, so nothing else needs installing.
+      # The tests stub pnpm, so nothing needs installing.
       - name: Run unit and integration tests
-        run: python -m unittest discover -s test -v
+        run: |
+          python3 --version
+          python3 -I -m unittest discover -s test -v
