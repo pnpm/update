@@ -75,7 +75,7 @@ for (const linker of ['isolated', 'loaded']) {
       published = ['1.0.0', '1.1.0']
       await rm(cache, { recursive: true, force: true })
       await execute('bash', [script], { ...options, env: { ...env,
-        UPDATE_PNPM: 'false', NODE: 'false', UPDATE_DEPS: 'false', REFRESH_LOCKFILE: 'true',
+        UPDATE_PNPM: 'false', NODE: 'false', UPDATE_DEPS: 'false', AUDIT_FIX: 'update', REFRESH_LOCKFILE: 'true',
         INCLUDE_GITHUB_ACTIONS: 'false', CHANGESETS: 'false', EXCLUDE: '',
       } })
       const newLockfile = await readFile(path.join(workspace, 'pnpm-lock.yaml'), 'utf8')
