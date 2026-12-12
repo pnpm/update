@@ -1,5 +1,5 @@
 name: 'pnpm update'
-description: 'Update dependencies (and optionally pnpm and the runtime) with pnpm, then open a pull request'
+description: 'Keep everything pnpm manages up to date in one pull request: dependencies, runtimes, CLI tools, and GitHub Actions'
 branding:
   icon: 'refresh-cw'
   color: 'orange'
@@ -33,7 +33,8 @@ inputs:
       update pass: the pnpm self-update, the Node.js bump, the lockfile
       refresh, and the dependency update. Entries may be globs (`*`, `?`,
       `[...]`, `**`), which expand to the matching directories that contain a
-      package.json, skipping node_modules. A missing directory or a glob
+      package.json, pnpm-workspace.yaml, Cargo.toml, or pyproject.toml,
+      skipping node_modules. A missing directory or a glob
       without matches fails the run, and so does a directory that lacks its
       own pnpm-workspace.yaml while a parent directory has one (it belongs to
       that workspace rather than being an independent project). GitHub Actions updates only run for the
