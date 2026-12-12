@@ -1,16 +1,27 @@
 # pnpm/update
 
-Updates the dependencies of your project with pnpm, keeps the pinned
-pnpm (`packageManager` / `devEngines.packageManager`) and Node.js
-(`devEngines.runtime`) versions fresh — by default within their current major
-versions — and opens a pull request with the result. It can optionally update
-the GitHub Actions pinned in your workflow files too. By default the lockfile
-is regenerated from scratch, so transitive dependencies of unchanged packages
-are refreshed too.
+Keeps everything pnpm manages in your repository up to date, and opens a
+single pull request with the result:
+
+- **Dependencies** from npm and JSR, including catalog entries and config
+  dependencies. By default the lockfile is regenerated from scratch, so
+  transitive dependencies of unchanged packages are refreshed too.
+- **Cargo crates and PyPI packages**, in repositories where pnpm manages them
+  (`cargo.enabled` / `python.enabled`), together with the Rust release a
+  toolchain file pins.
+- **Runtimes and package managers**: the pinned Node.js, Deno, or Bun, and the
+  pinned pnpm itself. pnpm and Node.js stay within their current major
+  versions by default.
+- **Command-line tools** that pnpm installs from the aqua registry, from
+  GitHub release assets, or builds from crates.
+- **GitHub Actions** pinned in your workflow files (opt-in).
+
+It can also make a security-only pass that fixes nothing but the
+vulnerabilities `pnpm audit` reports.
 
 The default setup needs no secrets: the built-in `GITHUB_TOKEN` is enough to
-update dependencies, pnpm, and Node.js, validate them with your own `verify`
-commands, and open a pull request.
+update all of the above except GitHub Actions, validate the result with your
+own `verify` commands, and open a pull request.
 
 Unlike external dependency bots, this action runs pnpm itself, so it supports
 every feature of your workspace: catalogs, patched dependencies, config
@@ -79,8 +90,9 @@ happen when `update-deps` is `latest` or `ranges` (not `false`).
 
 By default the action updates the pnpm project in the repository root — for a
 workspace, that covers every package in it. If the repository holds other,
-independent pnpm projects (directories with their own `pnpm-lock.yaml`, such
-as a tools directory or examples), list them in `directories`, one per line:
+independent pnpm projects (directories with their own lockfile, such as a
+tools directory, examples, or a Cargo or Python project), list them in
+`directories`, one per line:
 
 ```yaml
       - uses: pnpm/update@v0
@@ -96,8 +108,9 @@ bump, the lockfile refresh, and the dependency update — and all changes land
 in a single pull request.
 
 Entries may be globs (`*`, `?`, `[...]`, and `**` for any depth). A glob
-expands to the matching directories that contain a `package.json`; anything
-inside `node_modules` is skipped. As in a shell, `*` does not match names
+expands to the matching directories that hold a project (a `package.json`,
+`pnpm-workspace.yaml`, `Cargo.toml`, or `pyproject.toml`); anything inside
+`node_modules` is skipped. As in a shell, `*` does not match names
 starting with a dot, so spell hidden directories out (`.config/*`), and `**`
 does not descend into symlinked directories. A
 directory that does not exist, or a glob that matches nothing, fails the run
@@ -218,7 +231,7 @@ preinstalled on the oldest and the newest Ubuntu runner image.
 | `token` | `github.token` | Token used to push the branch and create the PR. PRs created with the default `GITHUB_TOKEN` don't trigger other workflows; pass a GitHub App token or PAT if you want CI to run on the PR. With `github-actions` enabled, the token must also carry the `workflow` scope (PAT) or `workflows: write` (App) to push workflow-file changes. |
 | `branch` | `chore/update-dependencies` | Branch the updates are pushed to (force-pushed on every run, so at most one update PR stays open). Defaults to `chore/fix-vulnerabilities` when `update-deps` is `audit`. |
 | `base` | repository default branch | Branch the updates are based on and the pull request targets. |
-| `directories` | `.` | Directories to update, one per line, relative to the repository root: every independent pnpm project (with its own `pnpm-lock.yaml`) in the repository. Globs (`*`, `?`, `[...]`, `**`) expand to the matching directories that contain a `package.json`. See [Updating several projects](#updating-several-projects). |
+| `directories` | `.` | Directories to update, one per line, relative to the repository root: every independent pnpm project (with its own `pnpm-lock.yaml`) in the repository. Globs (`*`, `?`, `[...]`, `**`) expand to the matching directories that contain a `package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, or `pyproject.toml`. See [Updating several projects](#updating-several-projects). |
 | `update-deps` | `latest` | How to update dependencies: `latest` ignores `package.json` ranges, `ranges` stays within them, `false` skips manifest updates entirely, `audit` only fixes the vulnerabilities reported by `pnpm audit` (see [Fixing vulnerabilities only](#fixing-vulnerabilities-only)). |
 | `audit-fix` | `update` | How vulnerabilities are fixed when `update-deps` is `audit`: `update` re-resolves vulnerable packages to patched versions, `override` adds overrides to `pnpm-workspace.yaml`, `both` updates first and adds overrides for what is left. |
 | `refresh-lockfile` | `true` | Delete `pnpm-lock.yaml` and `node_modules` before updating, so the whole graph — including transitive dependencies — is freshly resolved. Set to `false` to keep existing resolutions where possible. Ignored when `update-deps` is `audit`. |

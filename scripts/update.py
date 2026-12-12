@@ -26,6 +26,10 @@ import sys
 
 GLOB_CHARS = re.compile(r"[*?\[]")
 
+# The files that make a directory a project pnpm can update. pnpm manages npm,
+# Cargo, and Python dependencies, so a project need not have a package.json.
+PROJECT_FILES = ("package.json", "pnpm-workspace.yaml", "Cargo.toml", "pyproject.toml")
+
 
 class ActionError(Exception):
     """A failure reported to the user as a GitHub error annotation."""
@@ -269,10 +273,10 @@ def resolve_directories(value: str) -> list[str]:
     second pass would delete and rebuild what the first produced. The input
     holds one entry per line:
       - a plain path must be an existing directory;
-      - a glob expands to the matching directories that contain a
-        package.json, skipping anything inside node_modules. A glob matching
-        nothing is an error, so a typo cannot silently drop a directory from
-        the update.
+      - a glob expands to the matching directories that hold a project (one
+        of PROJECT_FILES), skipping anything inside node_modules. A glob
+        matching nothing is an error, so a typo cannot silently drop a
+        directory from the update.
     Paths are relative to the current directory.
     """
     seen = set()
@@ -303,12 +307,12 @@ def resolve_directories(value: str) -> list[str]:
             for match in expand_glob(entry):
                 if "node_modules" in match.split("/"):
                     continue
-                if not os.path.isfile(os.path.join(match or ".", "package.json")):
+                if not any(os.path.isfile(os.path.join(match or ".", file)) for file in PROJECT_FILES):
                     continue
                 matched = True
                 emit(match)
             if not matched:
-                raise ActionError(f'The directories pattern "{entry}" matches no directory with a package.json.')
+                raise ActionError(f'The directories pattern "{entry}" matches no project: no directory with a {", ".join(PROJECT_FILES[:-1])}, or {PROJECT_FILES[-1]}.')
         else:
             if not os.path.isdir(entry):
                 raise ActionError(f'The directories entry "{entry}" is not a directory.')

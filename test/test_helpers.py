@@ -115,6 +115,18 @@ class ResolveDirectoriesTest(TempDirTest):
         self.make("tools/a/package.json", "tools/b/package.json", "tools/empty/", "tools/node_modules/package.json", "tools/file")
         self.assertEqual(update.resolve_directories("tools/*"), ["tools/a", "tools/b"])
 
+    def test_a_glob_also_matches_projects_without_a_package_json(self):
+        # pnpm manages Cargo and Python projects too, which need no package.json.
+        self.make(
+            "p/cargo/Cargo.toml",
+            "p/python/pyproject.toml",
+            "p/workspace/pnpm-workspace.yaml",
+            "p/npm/package.json",
+            "p/other/README.md",
+            "p/requirements/requirements.txt",
+        )
+        self.assertEqual(update.resolve_directories("p/*"), ["p/cargo", "p/npm", "p/python", "p/workspace"])
+
     def test_double_star_recurses_and_skips_node_modules(self):
         self.make("x/package.json", "x/y/z/package.json", "x/node_modules/dep/package.json")
         self.assertEqual(update.resolve_directories("x/**"), ["x", "x/y/z"])
@@ -136,7 +148,7 @@ class ResolveDirectoriesTest(TempDirTest):
         self.make(".config/tools/package.json", "visible/package.json")
         self.assertEqual(update.resolve_directories("*"), ["visible"])
         self.assertEqual(update.resolve_directories(".config/*"), [".config/tools"])
-        self.assertFails(".c*", "matches no directory")
+        self.assertFails(".c*", "matches no project")
 
     def test_question_mark_and_brackets(self):
         self.make("p1/package.json", "p2/package.json", "p3/package.json", "pa/package.json")
@@ -194,7 +206,7 @@ class ResolveDirectoriesTest(TempDirTest):
 
     def test_a_glob_matching_nothing_is_an_error(self):
         self.make("tools/empty/")
-        self.assertFails("tools/*", "tools/*")
+        self.assertFails("tools/*", 'The directories pattern "tools/*" matches no project: no directory with a package.json, pnpm-workspace.yaml, Cargo.toml, or pyproject.toml.')
 
     def test_an_empty_input_is_an_error(self):
         self.assertFails("\n  \n", "empty")
