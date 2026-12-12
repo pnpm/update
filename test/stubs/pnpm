@@ -6,6 +6,9 @@
 #   STUB_SUPPORTS_CHANGESET  "1" (default) => `update --help` lists --changeset
 #   STUB_FAIL_UPDATE         "1" => `pnpm update <args>` exits non-zero
 #   STUB_PNPM_VERSION        version printed by `pnpm --version` (default 11.5.0)
+#   STUB_SUPPORTS_AUDIT_FIX_UPDATE  "1" (default) => `audit --help` lists the
+#                            "update" fix method
+#   STUB_AUDIT_FIX_UPDATE_EXIT  exit code of `pnpm audit --fix=update` (default 0)
 # When $PNPM_CWD_LOG is set, each invocation is also recorded there as
 # "<working directory relative to $PNPM_CWD_BASE>: <arguments>".
 if [ "$1" = "config" ] && [ "$2" = "list" ]; then
@@ -38,6 +41,19 @@ if [ "$1" = "update" ] && [ "$2" = "--help" ]; then
     echo "      --changeset            Generate a changeset for the updated deps"
   fi
   exit 0
+fi
+
+if [ "$1" = "audit" ] && [ "$2" = "--help" ]; then
+  if [ "${STUB_SUPPORTS_AUDIT_FIX_UPDATE:-1}" = "1" ]; then
+    echo '      --fix [<METHOD>]  Fix the vulnerabilities using "override" or "update"'
+  else
+    echo '      --fix             Add overrides to force non-vulnerable versions'
+  fi
+  exit 0
+fi
+
+if [ "$1" = "audit" ] && [ "$2" = "--fix=update" ]; then
+  exit "${STUB_AUDIT_FIX_UPDATE_EXIT:-0}"
 fi
 
 if [ "$1" = "update" ] && [ "${STUB_FAIL_UPDATE:-0}" = "1" ]; then

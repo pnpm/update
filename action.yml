@@ -16,8 +16,11 @@ inputs:
   branch:
     description: >-
       Branch the updates are pushed to. It is force-pushed on every run, so at
-      most one update PR stays open at a time.
-    default: 'chore/update-dependencies'
+      most one update PR stays open at a time. Defaults to
+      "chore/update-dependencies", or "chore/fix-vulnerabilities" when
+      update-deps is "audit", so a security-only job and a regular update job
+      in the same repository do not overwrite each other's pull request.
+    default: ''
   base:
     description: 'Branch the updates are based on and the pull request targets.'
     default: ${{ github.event.repository.default_branch }}
@@ -42,8 +45,22 @@ inputs:
       their latest versions, ignoring the ranges declared in package.json;
       "ranges" updates them within those ranges; "false" skips manifest
       updates entirely (combined with refresh-lockfile, this refreshes the
-      lockfile without touching any package.json).
+      lockfile without touching any package.json). "audit" makes a
+      security-only pass instead: it only fixes the vulnerabilities reported
+      by `pnpm audit` (see audit-fix). In that mode the lockfile is never
+      refreshed, pnpm and Node.js are only bumped when update-pnpm / node are
+      set explicitly, and exclude, changesets, and github-actions do not
+      apply.
     default: 'latest'
+  audit-fix:
+    description: >-
+      How vulnerabilities are fixed when update-deps is "audit". "update"
+      re-resolves the vulnerable packages to patched versions
+      (`pnpm audit --fix=update`); vulnerabilities that cannot be fixed that
+      way are left alone and reported as a warning. "override" adds overrides
+      to pnpm-workspace.yaml that force patched versions (`pnpm audit --fix`).
+      "both" updates first and adds overrides only for what is left.
+    default: 'update'
   refresh-lockfile:
     description: >-
       Delete pnpm-lock.yaml, node_modules, and the current installation lockfile
@@ -121,21 +138,27 @@ inputs:
       no pull request is created.
     default: ''
   commit-message:
-    description: 'Message of the update commit.'
-    default: 'chore: update dependencies'
+    description: >-
+      Message of the update commit. Defaults to "chore: update dependencies",
+      or "chore: fix vulnerable dependencies" when update-deps is "audit".
+    default: ''
   pr-title:
-    description: 'Title of the pull request.'
-    default: 'chore: update dependencies'
+    description: >-
+      Title of the pull request. Defaults to "chore: update dependencies", or
+      "chore: fix vulnerable dependencies" when update-deps is "audit".
+    default: ''
   pr-body:
-    description: 'Body of the pull request.'
-    default: 'Automated dependency updates generated with `pnpm update`.'
+    description: >-
+      Body of the pull request. Defaults to a one-line note naming the pnpm
+      command that produced the changes.
+    default: ''
 runs:
   using: 'composite'
   steps:
     - name: Prepare the update branch
       shell: bash
       env:
-        BRANCH: ${{ inputs.branch }}
+        BRANCH: ${{ inputs.branch || (inputs.update-deps == 'audit' && 'chore/fix-vulnerabilities' || 'chore/update-dependencies') }}
         BASE: ${{ inputs.base }}
       run: |
         set -euo pipefail
@@ -151,6 +174,7 @@ runs:
       env:
         DIRECTORIES: ${{ inputs.directories }}
         UPDATE_DEPS: ${{ inputs.update-deps }}
+        AUDIT_FIX: ${{ inputs.audit-fix }}
         REFRESH_LOCKFILE: ${{ inputs.refresh-lockfile }}
         EXCLUDE: ${{ inputs.exclude }}
         # Not GITHUB_ACTIONS: the runner already sets that to "true".
@@ -175,11 +199,11 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
-        BRANCH: ${{ inputs.branch }}
+        BRANCH: ${{ inputs.branch || (inputs.update-deps == 'audit' && 'chore/fix-vulnerabilities' || 'chore/update-dependencies') }}
         BASE: ${{ inputs.base }}
-        COMMIT_MESSAGE: ${{ inputs.commit-message }}
-        PR_TITLE: ${{ inputs.pr-title }}
-        PR_BODY: ${{ inputs.pr-body }}
+        COMMIT_MESSAGE: "${{ inputs.commit-message || (inputs.update-deps == 'audit' && 'chore: fix vulnerable dependencies' || 'chore: update dependencies') }}"
+        PR_TITLE: "${{ inputs.pr-title || (inputs.update-deps == 'audit' && 'chore: fix vulnerable dependencies' || 'chore: update dependencies') }}"
+        PR_BODY: "${{ inputs.pr-body || (inputs.update-deps == 'audit' && 'Automated security fixes generated with `pnpm audit --fix`.' || 'Automated dependency updates generated with `pnpm update`.') }}"
       run: |
         set -euo pipefail
 

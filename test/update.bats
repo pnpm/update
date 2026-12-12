@@ -18,6 +18,7 @@ setup() {
 
   # Defaults matching the action's inputs; individual tests override via `export`.
   export UPDATE_DEPS=latest
+  export AUDIT_FIX=update
   export REFRESH_LOCKFILE=false
   export EXCLUDE=''
   export INCLUDE_GITHUB_ACTIONS=false
@@ -340,4 +341,89 @@ teardown() {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}
+
+# --- update-deps=audit ----------------------------------------------------
+
+@test "audit: fixes by updating and leaves pnpm, the runtime, and the lockfile alone" {
+  export UPDATE_DEPS=audit UPDATE_PNPM='' NODE='' REFRESH_LOCKFILE=true
+  touch pnpm-lock.yaml
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx 'audit --fix=update' "$PNPM_LOG"
+  grep -Fqx 'install --no-frozen-lockfile' "$PNPM_LOG"
+  ! grep -Fqx 'audit --fix' "$PNPM_LOG"
+  ! grep -Fq 'self-update' "$PNPM_LOG"
+  ! grep -Fq 'runtime set' "$PNPM_LOG"
+  ! grep -Fq -- '--recursive' "$PNPM_LOG"
+  [ -e pnpm-lock.yaml ]
+}
+
+@test "audit: explicit update-pnpm and node are still honored" {
+  export UPDATE_DEPS=audit UPDATE_PNPM=12 NODE=24
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx 'self-update 12' "$PNPM_LOG"
+  grep -Fqx 'runtime set node 24' "$PNPM_LOG"
+}
+
+@test "audit: audit-fix=override only adds overrides, then installs" {
+  export UPDATE_DEPS=audit AUDIT_FIX=override STUB_SUPPORTS_AUDIT_FIX_UPDATE=0
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  ! grep -Fq -- '--fix=update' "$PNPM_LOG"
+  [ "$(grep -Fx -A1 'audit --fix' "$PNPM_LOG" | tail -n 1)" = 'install --no-frozen-lockfile' ]
+}
+
+@test "audit: audit-fix=both updates first, then adds overrides" {
+  export UPDATE_DEPS=audit AUDIT_FIX=both STUB_AUDIT_FIX_UPDATE_EXIT=1
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"::warning::"* ]]
+  update_line="$(grep -Fnx 'audit --fix=update' "$PNPM_LOG" | cut -d: -f1)"
+  override_line="$(grep -Fnx 'audit --fix' "$PNPM_LOG" | cut -d: -f1)"
+  install_line="$(grep -Fnx 'install --no-frozen-lockfile' "$PNPM_LOG" | cut -d: -f1)"
+  [ "$update_line" -lt "$override_line" ]
+  [ "$override_line" -lt "$install_line" ]
+}
+
+@test "audit: vulnerabilities left after updating warn instead of failing" {
+  export UPDATE_DEPS=audit STUB_AUDIT_FIX_UPDATE_EXIT=1
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"::warning::"* ]]
+  grep -Fqx 'install --no-frozen-lockfile' "$PNPM_LOG"
+}
+
+@test "audit: a pnpm without --fix=update fails instead of adding overrides" {
+  export UPDATE_DEPS=audit STUB_SUPPORTS_AUDIT_FIX_UPDATE=0
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+  ! grep -Fq -- 'audit --fix' "$PNPM_LOG"
+}
+
+@test "audit: an invalid audit-fix fails" {
+  export UPDATE_DEPS=audit AUDIT_FIX=bogus
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+  [ ! -s "$PNPM_LOG" ]
+}
+
+@test "audit: github-actions warns that it is skipped" {
+  export UPDATE_DEPS=audit INCLUDE_GITHUB_ACTIONS=true
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"github-actions updates are skipped"* ]]
+}
+
+@test "audit: runs in every listed directory" {
+  mkdir tools
+  echo '{"name":"tools"}' > tools/package.json
+  export UPDATE_DEPS=audit DIRECTORIES=$'.\ntools'
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/: audit --fix=update' "$PNPM_CWD_LOG"
+  grep -Fqx '/tools: audit --fix=update' "$PNPM_CWD_LOG"
 }
