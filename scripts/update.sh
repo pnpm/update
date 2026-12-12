@@ -19,7 +19,6 @@ validate_update_deps "$UPDATE_DEPS" || exit 1
 
 ROOT="$(pwd -P)"
 
-# Run the whole update pass in the current directory.
 update_directory() {
   # Workflow files belong to the repository, not to a nested project, so the
   # GitHub Actions update only rides along with the repository root.
@@ -103,14 +102,26 @@ update_directory() {
   fi
 }
 
-# Resolved up front (and its failure checked) before anything is modified.
-resolved="$(resolve_directories "${DIRECTORIES:-.}")" || exit 1
+# Resolved and checked up front, before anything is modified. Only an unset
+# variable falls back to the root: an explicitly empty input is an error.
+resolved="$(resolve_directories "${DIRECTORIES-.}")" || exit 1
 dirs=()
 root_listed=false
 while IFS= read -r dir; do
   dirs+=("$dir")
-  if [ "$(cd -- "$dir" && pwd -P)" = "$ROOT" ]; then
+  physical="$(cd -- "$dir" && pwd -P)"
+  if [ "$physical" = "$ROOT" ]; then
     root_listed=true
+  fi
+  workspace="$(enclosing_workspace_dir "$physical" "$ROOT")"
+  if [ -n "$workspace" ]; then
+    if [ "$workspace" = "$ROOT" ]; then
+      workspace=.
+    else
+      workspace="${workspace#"$ROOT"/}"
+    fi
+    echo "::error::The directory \"${dir}\" belongs to the pnpm workspace at \"${workspace}\", so updating it would update that workspace instead. List \"${workspace}\" in the directories input, or add a pnpm-workspace.yaml to \"${dir}\" to make it an independent project."
+    exit 1
   fi
 done <<< "$resolved"
 

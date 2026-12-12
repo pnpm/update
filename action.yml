@@ -31,7 +31,9 @@ inputs:
       refresh, and the dependency update. Entries may be globs (`*`, `?`,
       `[...]`, `**`), which expand to the matching directories that contain a
       package.json, skipping node_modules. A missing directory or a glob
-      without matches fails the run. GitHub Actions updates only run for the
+      without matches fails the run, and so does a directory that lacks its
+      own pnpm-workspace.yaml while a parent directory has one (it belongs to
+      that workspace rather than being an independent project). GitHub Actions updates only run for the
       repository root (".").
     default: '.'
   update-deps:

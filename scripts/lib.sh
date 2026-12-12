@@ -52,7 +52,9 @@ node_major_from_manifest() {
 }
 
 # Resolve the `directories` input into the list of directories to update, one
-# per line, in input order and without duplicates. The input holds one entry
+# per line, in input order and without duplicates (two spellings of the same
+# physical directory, e.g. through a symlink, count as one: a second pass
+# would delete and rebuild what the first produced). The input holds one entry
 # per line:
 #   - a plain path must be an existing directory;
 #   - a glob (`*`, `?`, `[...]`, and `**` where bash supports globstar) expands
@@ -71,14 +73,15 @@ resolve_directories() (
   count=0
 
   emit() {
-    local dir="$1"
+    local dir="$1" physical
     while [ "${dir#./}" != "$dir" ]; do dir="${dir#./}"; done
     while [ "${dir%/}" != "$dir" ] && [ "$dir" != / ]; do dir="${dir%/}"; done
     [ -n "$dir" ] || dir=.
+    physical="$(cd -- "$dir" && pwd -P)" || exit 1
     case "$seen" in
-      *$'\n'"$dir"$'\n'*) return 0 ;;
+      *$'\n'"$physical"$'\n'*) return 0 ;;
     esac
-    seen="$seen$dir"$'\n'
+    seen="$seen$physical"$'\n'
     count=$((count + 1))
     printf '%s\n' "$dir"
   }
@@ -104,6 +107,14 @@ resolve_directories() (
           if [ ! -d "$match" ] || [ ! -f "$match/package.json" ]; then
             continue
           fi
+          # The result is line-oriented, so such a name would be read back as
+          # two directories.
+          case "$match" in
+            *$'\n'*)
+              echo "::error::The directories pattern \"${entry}\" matches a directory whose name contains a newline." >&2
+              exit 1
+              ;;
+          esac
           matched=1
           emit "$match"
         done
@@ -127,3 +138,24 @@ resolve_directories() (
     exit 1
   fi
 )
+
+# Print the nearest ancestor of directory $1 that holds a pnpm-workspace.yaml,
+# looking no higher than $2 (the repository root). Prints nothing when $1 has
+# its own pnpm-workspace.yaml or no such ancestor exists. Both arguments are
+# physical absolute paths.
+#
+# pnpm looks for the workspace in parent directories, so in a directory without
+# its own pnpm-workspace.yaml a recursive update acts on the enclosing
+# workspace instead of on that directory.
+enclosing_workspace_dir() {
+  local dir="$1" root="$2"
+  [ -f "$dir/pnpm-workspace.yaml" ] && return 0
+  while [ "$dir" != "$root" ] && [ "$dir" != / ]; do
+    dir="$(dirname -- "$dir")"
+    if [ -f "$dir/pnpm-workspace.yaml" ]; then
+      printf '%s\n' "$dir"
+      return 0
+    fi
+  done
+  return 0
+}

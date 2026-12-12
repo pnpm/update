@@ -101,6 +101,13 @@ starting with a dot, so spell hidden directories out (`.config/*`). A
 directory that does not exist, or a glob that matches nothing, fails the run
 before anything is updated.
 
+A listed directory must be an independent project. pnpm looks for the
+workspace in parent directories, so a directory without its own
+`pnpm-workspace.yaml` that sits inside a workspace is part of that workspace,
+and updating it would update the workspace instead. The action fails for such
+a directory: list the workspace root, or give the directory its own
+`pnpm-workspace.yaml` (an empty one is enough).
+
 The other inputs apply to every directory, with two exceptions:
 `github-actions` only takes effect for the repository root (`.`), and
 `post-update` and `verify` run once, from the repository root, after all

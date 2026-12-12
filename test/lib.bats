@@ -193,3 +193,49 @@ teardown() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"::error::"* ]]
 }
+
+@test "resolve_directories: spellings of the same directory collapse to the first" {
+  cd "$TMP"
+  mkdir -p tools
+  ln -s tools link
+  run resolve_directories $'tools\ntools/.\nlink\n./tools/../tools'
+  [ "$status" -eq 0 ]
+  [ "$output" = tools ]
+}
+
+@test "resolve_directories: a glob match with a newline in its name is an error" {
+  cd "$TMP"
+  mkdir -p tools/a $'tools/a\nb'
+  touch tools/a/package.json $'tools/a\nb/package.json'
+  run resolve_directories 'tools/*'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"*"newline"* ]]
+}
+
+# --- enclosing_workspace_dir ----------------------------------------------
+
+@test "enclosing_workspace_dir: finds the nearest ancestor workspace up to the root" {
+  mkdir -p "$TMP/a/b/c"
+  touch "$TMP/pnpm-workspace.yaml" "$TMP/a/pnpm-workspace.yaml"
+  run enclosing_workspace_dir "$TMP/a/b/c" "$TMP"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TMP/a" ]
+}
+
+@test "enclosing_workspace_dir: a directory with its own workspace file is independent" {
+  mkdir -p "$TMP/a"
+  touch "$TMP/pnpm-workspace.yaml" "$TMP/a/pnpm-workspace.yaml"
+  run enclosing_workspace_dir "$TMP/a" "$TMP"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "enclosing_workspace_dir: prints nothing for the root or without any workspace" {
+  mkdir -p "$TMP/a"
+  run enclosing_workspace_dir "$TMP/a" "$TMP"
+  [ -z "$output" ]
+  touch "$TMP/pnpm-workspace.yaml"
+  run enclosing_workspace_dir "$TMP" "$TMP"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
