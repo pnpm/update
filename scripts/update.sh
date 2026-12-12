@@ -2,7 +2,8 @@
 # The "Update dependencies" step. For every directory selected by the
 # `directories` input: self-update pnpm, bump the pinned runtime, optionally
 # refresh the lockfile, run the update (or a plain install), and generate a
-# changeset. Inputs arrive as environment variables (set by action.yml).
+# changeset. With update-deps=audit the pass instead only fixes the
+# vulnerabilities `pnpm audit` reports. Inputs arrive as environment variables (set by action.yml).
 # Pure decision logic lives in lib.sh; this file is the orchestration, driven in
 # tests against a stubbed `pnpm` (see test/update.bats).
 #
@@ -19,8 +20,49 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 validate_update_deps "$UPDATE_DEPS" || exit 1
+validate_audit_fix "$AUDIT_FIX" || exit 1
 
 ROOT="$(pwd -P)"
+
+# Fix the vulnerabilities `pnpm audit` reports in the current directory, with
+# the method(s) selected by the audit-fix input.
+audit_fix() {
+  if [ "$AUDIT_FIX" != "override" ]; then
+    # Older pnpm versions only know a boolean `--fix`, which adds overrides.
+    # Fail rather than let them silently apply the other method.
+    # Captured rather than piped: under pipefail, `grep -q` closing the pipe
+    # early could make a supported pnpm look unsupported.
+    local help
+    help="$(pnpm audit --help 2>/dev/null || true)"
+    if ! grep -qw -- update <<< "$help"; then
+      echo "::error::This pnpm version does not support \`pnpm audit --fix=update\`. Upgrade pnpm, or set audit-fix to \"override\"."
+      exit 1
+    fi
+    # `--fix=update` exits non-zero when it could not fix every vulnerability.
+    # That must not discard the fixes it did make, so it only warns here.
+    local status=0
+    pnpm audit --fix=update || status=$?
+    if [ "$status" -ne 0 ]; then
+      if [ "$AUDIT_FIX" = "both" ]; then
+        echo "Not every vulnerability could be fixed by updating; adding overrides for the rest."
+      else
+        echo "::warning::\`pnpm audit --fix=update\` exited with code ${status}: it failed, or some vulnerabilities cannot be fixed by updating (see its output above). Setting audit-fix to \"both\" also adds overrides for those."
+      fi
+    fi
+  fi
+  if [ "$AUDIT_FIX" != "update" ]; then
+    # A bare `--fix` means "override" in every pnpm version that has the flag.
+    pnpm audit --fix
+  fi
+  # `pnpm audit --fix` has no counterpart of `pnpm update --changeset`, so a
+  # fix to a production dependency is not released unless someone adds one.
+  if [ "$CHANGESETS" = "true" ] && [ -f .changeset/config.json ]; then
+    echo "::notice::No changeset is generated when update-deps is \"audit\": pnpm audit cannot create one. Add a changeset to the pull request if the fixes should be released."
+  fi
+  # Apply the added overrides to the lockfile. Not frozen (the CI default):
+  # the lockfile is meant to change here.
+  pnpm install --no-frozen-lockfile
+}
 
 update_directory() {
   # Workflow files belong to the repository, not to a nested project, so the
@@ -30,14 +72,23 @@ update_directory() {
     include_github_actions="$INCLUDE_GITHUB_ACTIONS"
   fi
 
+  # A security-only pass keeps everything else as it is: pnpm and the runtime
+  # are only bumped on explicit request, and the lockfile is never refreshed.
+  local update_pnpm="$UPDATE_PNPM" node_spec="$NODE" refresh_lockfile="$REFRESH_LOCKFILE"
+  if [ "$UPDATE_DEPS" = "audit" ]; then
+    [ -n "$update_pnpm" ] || update_pnpm=false
+    [ -n "$node_spec" ] || node_spec=false
+    refresh_lockfile=false
+  fi
+
   # First, so the pin bump is in place before anything else runs: every later
   # pnpm invocation delegates to the freshly pinned version, so the runtime
   # bump, the dependency update, and the lockfile are all produced by the pnpm
   # version the pull request moves the repository onto.
-  if [ "$UPDATE_PNPM" != "false" ]; then
+  if [ "$update_pnpm" != "false" ]; then
     local pnpm_spec
-    if [ -n "$UPDATE_PNPM" ]; then
-      pnpm_spec="$UPDATE_PNPM"
+    if [ -n "$update_pnpm" ]; then
+      pnpm_spec="$update_pnpm"
     else
       # A major bump of pnpm can rewrite the whole lockfile; keep that out of
       # routine update PRs by staying on the pinned major.
@@ -54,9 +105,9 @@ update_directory() {
 
   # Update the runtime pin before the installs below, so they run with it in
   # place and sync anything derived from it.
-  if [ "$NODE" != "false" ]; then
-    if [ -n "$NODE" ]; then
-      pnpm runtime set node "$NODE"
+  if [ "$node_spec" != "false" ]; then
+    if [ -n "$node_spec" ]; then
+      pnpm runtime set node "$node_spec"
     else
       # Stay on the pinned major and only refresh within it: crossing toolchain
       # majors usually needs coordinated changes (Dockerfiles, CI matrices,
@@ -71,16 +122,20 @@ update_directory() {
     fi
   fi
 
-  if [ "$REFRESH_LOCKFILE" = "true" ]; then
+  if [ "$refresh_lockfile" = "true" ]; then
     node "$SCRIPT_DIR/refresh-lockfile.mjs"
   fi
 
-  if [ "$UPDATE_DEPS" = "false" ]; then
-    pnpm install
+  if [ "$UPDATE_DEPS" = "false" ] || [ "$UPDATE_DEPS" = "audit" ]; then
+    if [ "$UPDATE_DEPS" = "audit" ]; then
+      audit_fix
+    else
+      pnpm install
+    fi
     if [ "$include_github_actions" = "true" ]; then
-      # `--include-github-actions` is a `pnpm update` flag; the install path above
-      # never reaches it, so there's nothing to update here.
-      echo "::notice::github-actions updates are skipped because update-deps is \"false\" (they need a dependency update pass)."
+      # `--include-github-actions` is a `pnpm update` flag; the paths above
+      # never reach it, so there's nothing to update here.
+      echo "::notice::github-actions updates are skipped because update-deps is \"${UPDATE_DEPS}\" (they need a dependency update pass)."
     fi
   else
     # Let `pnpm update` generate the changeset natively (it also covers catalog

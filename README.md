@@ -141,13 +141,55 @@ The refresh also discards the current installation lockfile for the loaded
 linker and explicitly configured installation directories. Other files in
 those directories are preserved.
 
+## Fixing vulnerabilities only
+
+Set `update-deps: audit` for a security-only pass: instead of updating
+everything, the action only fixes the vulnerabilities that `pnpm audit`
+reports. Such pull requests are small, so the job can run more often than the
+regular update and be merged with less review:
+
+```yaml
+      - uses: pnpm/update@v0
+        with:
+          update-deps: audit
+          verify: pnpm test
+```
+
+`audit-fix` selects how the vulnerabilities are fixed:
+
+- `update` (the default) re-resolves the vulnerable packages to patched
+  versions with `pnpm audit --fix=update`. A vulnerability that cannot be
+  fixed this way (for example because a dependency pins the vulnerable
+  version exactly) is left alone and reported as a warning in the job log.
+  Requires a pnpm version that supports `--fix=update`.
+- `override` adds overrides to `pnpm-workspace.yaml` that force patched
+  versions, with `pnpm audit --fix`. Overrides stay in place until you remove
+  them, also after the dependency that needed them is fixed upstream.
+- `both` updates first and adds overrides only for what is left.
+
+To keep the pull request limited to the fixes, this mode never refreshes the
+lockfile (`refresh-lockfile` is ignored) and only bumps pnpm and Node.js when
+`update-pnpm` / `node` are set explicitly. `exclude`, `changesets`, and
+`github-actions` do not apply.
+
+Unlike a regular update, this mode does not generate a changeset: `pnpm audit`
+has no counterpart of `pnpm update --changeset`. In a repository that releases
+with changesets, add one to the pull request when a fixed dependency is a
+production dependency of a published package.
+
+The `branch`, `commit-message`, `pr-title`, and `pr-body` defaults are
+different in this mode (the branch is `chore/fix-vulnerabilities`), so the
+same repository can run a security-only job next to a regular update job
+without one overwriting the other's pull request. Give the two jobs different
+`concurrency` groups as well.
+
 ## Development
 
 The action's logic lives in `scripts/` so it can be tested outside of a live
 workflow:
 
 - `scripts/lib.sh` — pure helpers (update-argument construction, `update-deps`
-  validation, `directories` resolution, Node.js-major extraction), unit-tested in `test/lib.bats`.
+  and `audit-fix` validation, `directories` resolution, Node.js-major extraction), unit-tested in `test/lib.bats`.
 - `scripts/update.sh` — the whole "Update dependencies" step, driven end-to-end
   in `test/update.bats` against a stubbed `pnpm` (`test/stubs/pnpm`) that
   records the commands it would run.
@@ -169,11 +211,12 @@ refresh tests require a pnpm build that supports the loaded linker.
 | Input | Default | Description |
 |---|---|---|
 | `token` | `github.token` | Token used to push the branch and create the PR. PRs created with the default `GITHUB_TOKEN` don't trigger other workflows; pass a GitHub App token or PAT if you want CI to run on the PR. With `github-actions` enabled, the token must also carry the `workflow` scope (PAT) or `workflows: write` (App) to push workflow-file changes. |
-| `branch` | `chore/update-dependencies` | Branch the updates are pushed to (force-pushed on every run, so at most one update PR stays open). |
+| `branch` | `chore/update-dependencies` | Branch the updates are pushed to (force-pushed on every run, so at most one update PR stays open). Defaults to `chore/fix-vulnerabilities` when `update-deps` is `audit`. |
 | `base` | repository default branch | Branch the updates are based on and the pull request targets. |
 | `directories` | `.` | Directories to update, one per line, relative to the repository root: every independent pnpm project (with its own `pnpm-lock.yaml`) in the repository. Globs (`*`, `?`, `[...]`, `**`) expand to the matching directories that contain a `package.json`. See [Updating several projects](#updating-several-projects). |
-| `update-deps` | `latest` | How to update dependencies: `latest` ignores `package.json` ranges, `ranges` stays within them, `false` skips manifest updates entirely. |
-| `refresh-lockfile` | `true` | Delete `pnpm-lock.yaml` and `node_modules` before updating, so the whole graph — including transitive dependencies — is freshly resolved. Set to `false` to keep existing resolutions where possible. |
+| `update-deps` | `latest` | How to update dependencies: `latest` ignores `package.json` ranges, `ranges` stays within them, `false` skips manifest updates entirely, `audit` only fixes the vulnerabilities reported by `pnpm audit` (see [Fixing vulnerabilities only](#fixing-vulnerabilities-only)). |
+| `audit-fix` | `update` | How vulnerabilities are fixed when `update-deps` is `audit`: `update` re-resolves vulnerable packages to patched versions, `override` adds overrides to `pnpm-workspace.yaml`, `both` updates first and adds overrides for what is left. |
+| `refresh-lockfile` | `true` | Delete `pnpm-lock.yaml` and `node_modules` before updating, so the whole graph — including transitive dependencies — is freshly resolved. Set to `false` to keep existing resolutions where possible. Ignored when `update-deps` is `audit`. |
 | `exclude` | — | Whitespace-separated package name patterns whose ranges should not be updated, e.g. `typescript @types/*`. With `refresh-lockfile`, excluded packages are still re-resolved within their kept ranges. |
 | `github-actions` | `false` | Set to `true` to also update the GitHub Actions pinned in `.github/workflows/*.yml` and `action.yml`. Only applies when `update-deps` is `latest` or `ranges`. Requires a `token` with the `workflow` scope (see above). |
 | `post-update` | — | Shell commands run after the updates, before verification; their changes are included in the PR. |
@@ -182,6 +225,6 @@ refresh tests require a pnpm build that supports the loaded linker.
 | `update-pnpm-minimum-release-age` | — | Override pnpm's `minimumReleaseAge` (in minutes) for the `pnpm self-update` step. pnpm 12 defaults the cutoff to 24 hours and self-update deliberately ignores the repository's `minimumReleaseAgeExclude`, so a freshly published pnpm release is held back until it matures. Set `0` to always move to the newest release the `update-pnpm` spec resolves to. Only affects the pnpm self-update; the dependency update keeps the repository's own release-age settings. |
 | `node` | pinned major | Bump the Node.js version pinned in `devEngines.runtime`. Defaults to the latest release of the currently pinned major (skipped when nothing is pinned); set `24`, `lts`, or `latest` to move onto it, or `false` to skip. |
 | `verify` | — | Shell commands run after updating (build, tests). If they fail, no PR is created. |
-| `commit-message` | `chore: update dependencies` | Message of the update commit. |
-| `pr-title` | `chore: update dependencies` | Title of the pull request. |
+| `commit-message` | `chore: update dependencies` | Message of the update commit. Defaults to `fix: update vulnerable dependencies` when `update-deps` is `audit`. |
+| `pr-title` | `chore: update dependencies` | Title of the pull request. Defaults to `fix: update vulnerable dependencies` when `update-deps` is `audit`. |
 | `pr-body` | Automated dependency updates… | Body of the pull request. |

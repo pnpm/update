@@ -8,9 +8,21 @@
 # non-zero on an unknown value.
 validate_update_deps() {
   case "$1" in
-    latest | ranges | false) return 0 ;;
+    latest | ranges | audit | false) return 0 ;;
     *)
-      echo "::error::Invalid value for the update-deps input: ${1}. Expected latest, ranges, or false."
+      echo "::error::Invalid value for the update-deps input: ${1}. Expected latest, ranges, audit, or false."
+      return 1
+      ;;
+  esac
+}
+
+# Validate the `audit-fix` input. Prints a GitHub error annotation and returns
+# non-zero on an unknown value.
+validate_audit_fix() {
+  case "$1" in
+    update | override | both) return 0 ;;
+    *)
+      echo "::error::Invalid value for the audit-fix input: ${1}. Expected update, override, or both."
       return 1
       ;;
   esac

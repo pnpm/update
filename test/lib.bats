@@ -12,8 +12,8 @@ teardown() {
 
 # --- validate_update_deps -------------------------------------------------
 
-@test "validate_update_deps accepts latest, ranges, and false" {
-  for value in latest ranges false; do
+@test "validate_update_deps accepts latest, ranges, audit, and false" {
+  for value in latest ranges audit false; do
     run validate_update_deps "$value"
     [ "$status" -eq 0 ]
     [ -z "$output" ]
@@ -25,6 +25,21 @@ teardown() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"::error::"* ]]
   [[ "$output" == *"latests"* ]]
+}
+
+@test "validate_audit_fix accepts update, override, and both" {
+  for value in update override both; do
+    run validate_audit_fix "$value"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+}
+
+@test "validate_audit_fix rejects an unknown value with an error annotation" {
+  run validate_audit_fix overrides
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+  [[ "$output" == *"overrides"* ]]
 }
 
 # --- pnpm_update_args -----------------------------------------------------
