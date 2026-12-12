@@ -101,26 +101,34 @@ POSIX_CLASSES = {
 }
 
 
-@functools.lru_cache(maxsize=None)
-def glob_segment_regex(pattern: str) -> re.Pattern:
-    """Compile one path segment of a glob, with the rules of bash.
+STAR = object()
 
-    `*` and `?` match any characters, `[...]` a set that `!` or `^` negates
-    and that may hold ranges and POSIX classes such as `[:digit:]`, and a
-    backslash makes the next character literal. An unclosed `[` is literal.
-    (Python's fnmatch reads `[^a]` as "^ or a" and knows no POSIX classes.)
+
+@functools.lru_cache(maxsize=None)
+def glob_segment_tokens(pattern: str) -> tuple:
+    """Parse one path segment of a glob, with the rules of bash.
+
+    `*` matches any characters and `?` any one, `[...]` is a set that `!` or
+    `^` negates and that may hold ranges and POSIX classes such as
+    `[:digit:]`, and a backslash makes the next character literal. An unclosed
+    `[` is literal. (Python's fnmatch reads `[^a]` as "^ or a" and knows no
+    POSIX classes.)
+
+    The result holds STAR for every run of `*`, and for everything else a
+    function telling whether one character matches.
     """
-    regex = ""
+    tokens = []
     i = 0
     while i < len(pattern):
         char = pattern[i]
         i += 1
         if char == "*":
-            regex += ".*"
+            if not tokens or tokens[-1] is not STAR:
+                tokens.append(STAR)
         elif char == "?":
-            regex += "."
+            tokens.append(lambda c: True)
         elif char == "\\" and i < len(pattern):
-            regex += re.escape(pattern[i])
+            tokens.append(pattern[i].__eq__)
             i += 1
         elif char == "[":
             j = i
@@ -148,13 +156,39 @@ def glob_segment_regex(pattern: str) -> re.Pattern:
                     items += re.escape(pattern[j])
                     j += 1
             if closed:
-                regex += "[" + ("^" if negate else "") + items + "]"
+                # A regular expression for a single character: no backtracking.
+                tokens.append(re.compile("[" + ("^" if negate else "") + items + "]", re.DOTALL).fullmatch)
                 i = j + 1
             else:
-                regex += re.escape("[")
+                tokens.append("[".__eq__)
         else:
-            regex += re.escape(char)
-    return re.compile(regex, re.DOTALL)
+            tokens.append(char.__eq__)
+    return tuple(tokens)
+
+
+def glob_match(pattern: str, name: str) -> bool:
+    """Whether a name matches one path segment of a glob.
+
+    On a mismatch only the most recent `*` is retried, so the time is bounded
+    by the product of the two lengths however many `*` the pattern holds. (A
+    regular expression with as many `.*` can take exponentially long.)
+    """
+    tokens = glob_segment_tokens(pattern)
+    t = n = 0
+    star = retry = -1
+    while n < len(name):
+        if t < len(tokens) and tokens[t] is STAR:
+            star, retry = t, n
+            t += 1
+        elif t < len(tokens) and tokens[t](name[n]):
+            t += 1
+            n += 1
+        elif star != -1:
+            retry += 1
+            t, n = star + 1, retry
+        else:
+            return False
+    return all(token is STAR for token in tokens[t:])
 
 
 def _join(base: str, name: str) -> str:
@@ -183,7 +217,7 @@ def _subdirectories(base: str, pattern: str | None = None) -> list[str]:
         else:
             if name.startswith(".") and not pattern.startswith("."):
                 continue
-            if not glob_segment_regex(pattern).fullmatch(name):
+            if not glob_match(pattern, name):
                 continue
         if os.path.isdir(path):
             result.append(name)

@@ -187,7 +187,7 @@ runs:
         # GitHub-hosted runners ship Python 3 as `python3`, except on Windows,
         # where it is `python`. -I keeps the repository's own Python setup
         # (PYTHONPATH and friends) from leaking into the action.
-        if python3 -c '' 2>/dev/null; then python=python3; else python=python; fi
+        if python3 -I -c '' 2>/dev/null; then python=python3; else python=python; fi
         "$python" -I "$GITHUB_ACTION_PATH/scripts/update.py"
 
     - name: Run post-update commands

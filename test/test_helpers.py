@@ -3,6 +3,7 @@
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 from support import load_script
@@ -153,8 +154,7 @@ class ResolveDirectoriesTest(TempDirTest):
         self.assertEqual(update.resolve_directories("tools/[a-b]"), ["tools/a", "tools/b"])
 
     def test_glob_segment_edge_cases(self):
-        def matches(pattern, name):
-            return bool(update.glob_segment_regex(pattern).fullmatch(name))
+        matches = update.glob_match
 
         # A leading "]" is a member of the set, and so is a trailing "-".
         self.assertTrue(matches("[]a]", "]"))
@@ -171,6 +171,19 @@ class ResolveDirectoriesTest(TempDirTest):
         self.assertTrue(matches("[\\w]", "w"))
         self.assertFalse(matches("[\\w]", "a"))
         self.assertTrue(matches("*", "with\nnewline"))
+        # Stars match nothing, anything, and backtrack where needed.
+        self.assertTrue(matches("*", ""))
+        self.assertTrue(matches("a*b*c", "abc"))
+        self.assertTrue(matches("a*b*c", "a-b-b-c"))
+        self.assertTrue(matches("*.d", "x.d.d"))
+        self.assertFalse(matches("a*b", "ab-"))
+        self.assertFalse(matches("a?", "a"))
+        self.assertTrue(matches("**a", "bba"))
+
+    def test_many_stars_do_not_take_exponential_time(self):
+        started = time.monotonic()
+        self.assertFalse(update.glob_match("*a" * 12 + "*b", "a" * 200 + "c"))
+        self.assertLess(time.monotonic() - started, 1)
 
     def test_paths_with_spaces_survive(self):
         self.make("my tools/a/package.json")
