@@ -140,12 +140,12 @@ inputs:
   commit-message:
     description: >-
       Message of the update commit. Defaults to "chore: update dependencies",
-      or "chore: fix vulnerable dependencies" when update-deps is "audit".
+      or "fix: update vulnerable dependencies" when update-deps is "audit".
     default: ''
   pr-title:
     description: >-
       Title of the pull request. Defaults to "chore: update dependencies", or
-      "chore: fix vulnerable dependencies" when update-deps is "audit".
+      "fix: update vulnerable dependencies" when update-deps is "audit".
     default: ''
   pr-body:
     description: >-
@@ -201,8 +201,8 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         BRANCH: ${{ inputs.branch || (inputs.update-deps == 'audit' && 'chore/fix-vulnerabilities' || 'chore/update-dependencies') }}
         BASE: ${{ inputs.base }}
-        COMMIT_MESSAGE: "${{ inputs.commit-message || (inputs.update-deps == 'audit' && 'chore: fix vulnerable dependencies' || 'chore: update dependencies') }}"
-        PR_TITLE: "${{ inputs.pr-title || (inputs.update-deps == 'audit' && 'chore: fix vulnerable dependencies' || 'chore: update dependencies') }}"
+        COMMIT_MESSAGE: "${{ inputs.commit-message || (inputs.update-deps == 'audit' && 'fix: update vulnerable dependencies' || 'chore: update dependencies') }}"
+        PR_TITLE: "${{ inputs.pr-title || (inputs.update-deps == 'audit' && 'fix: update vulnerable dependencies' || 'chore: update dependencies') }}"
         PR_BODY: "${{ inputs.pr-body || (inputs.update-deps == 'audit' && 'Automated security fixes generated with `pnpm audit --fix`.' || 'Automated dependency updates generated with `pnpm update`.') }}"
       run: |
         set -euo pipefail

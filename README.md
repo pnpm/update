@@ -220,6 +220,6 @@ refresh tests require a pnpm build that supports the loaded linker.
 | `update-pnpm-minimum-release-age` | — | Override pnpm's `minimumReleaseAge` (in minutes) for the `pnpm self-update` step. pnpm 12 defaults the cutoff to 24 hours and self-update deliberately ignores the repository's `minimumReleaseAgeExclude`, so a freshly published pnpm release is held back until it matures. Set `0` to always move to the newest release the `update-pnpm` spec resolves to. Only affects the pnpm self-update; the dependency update keeps the repository's own release-age settings. |
 | `node` | pinned major | Bump the Node.js version pinned in `devEngines.runtime`. Defaults to the latest release of the currently pinned major (skipped when nothing is pinned); set `24`, `lts`, or `latest` to move onto it, or `false` to skip. |
 | `verify` | — | Shell commands run after updating (build, tests). If they fail, no PR is created. |
-| `commit-message` | `chore: update dependencies` | Message of the update commit. Defaults to `chore: fix vulnerable dependencies` when `update-deps` is `audit`. |
-| `pr-title` | `chore: update dependencies` | Title of the pull request. Defaults to `chore: fix vulnerable dependencies` when `update-deps` is `audit`. |
+| `commit-message` | `chore: update dependencies` | Message of the update commit. Defaults to `fix: update vulnerable dependencies` when `update-deps` is `audit`. |
+| `pr-title` | `chore: update dependencies` | Title of the pull request. Defaults to `fix: update vulnerable dependencies` when `update-deps` is `audit`. |
 | `pr-body` | Automated dependency updates… | Body of the pull request. |
