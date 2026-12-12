@@ -16,7 +16,7 @@ test/test_update.py against a stubbed `pnpm` (test/stubs/pnpm).
 
 from __future__ import annotations
 
-import fnmatch
+import functools
 import json
 import os
 import re
@@ -84,6 +84,79 @@ def node_major_from_manifest(file: str = "package.json") -> str | None:
     return None
 
 
+POSIX_CLASSES = {
+    "alnum": "a-zA-Z0-9",
+    "alpha": "a-zA-Z",
+    "blank": " \\t",
+    "cntrl": "\\x00-\\x1f\\x7f",
+    "digit": "0-9",
+    "graph": "\\x21-\\x7e",
+    "lower": "a-z",
+    "print": "\\x20-\\x7e",
+    "punct": "!-/:-@\\[-`{-~",
+    "space": " \\t\\n\\r\\f\\v",
+    "upper": "A-Z",
+    "word": "a-zA-Z0-9_",
+    "xdigit": "0-9A-Fa-f",
+}
+
+
+@functools.lru_cache(maxsize=None)
+def glob_segment_regex(pattern: str) -> re.Pattern:
+    """Compile one path segment of a glob, with the rules of bash.
+
+    `*` and `?` match any characters, `[...]` a set that `!` or `^` negates
+    and that may hold ranges and POSIX classes such as `[:digit:]`, and a
+    backslash makes the next character literal. An unclosed `[` is literal.
+    (Python's fnmatch reads `[^a]` as "^ or a" and knows no POSIX classes.)
+    """
+    regex = ""
+    i = 0
+    while i < len(pattern):
+        char = pattern[i]
+        i += 1
+        if char == "*":
+            regex += ".*"
+        elif char == "?":
+            regex += "."
+        elif char == "\\" and i < len(pattern):
+            regex += re.escape(pattern[i])
+            i += 1
+        elif char == "[":
+            j = i
+            negate = j < len(pattern) and pattern[j] in "!^"
+            if negate:
+                j += 1
+            items = ""
+            first = True
+            closed = False
+            while j < len(pattern):
+                if pattern[j] == "]" and not first:
+                    closed = True
+                    break
+                first = False
+                posix = re.match(r"\[:([a-z]+):\]", pattern[j:])
+                if posix and posix.group(1) in POSIX_CLASSES:
+                    items += POSIX_CLASSES[posix.group(1)]
+                    j += len(posix.group(0))
+                elif pattern[j] == "-" and items and j + 1 < len(pattern) and pattern[j + 1] != "]":
+                    items += "-"
+                    j += 1
+                else:
+                    if pattern[j] == "\\" and j + 1 < len(pattern):
+                        j += 1
+                    items += re.escape(pattern[j])
+                    j += 1
+            if closed:
+                regex += "[" + ("^" if negate else "") + items + "]"
+                i = j + 1
+            else:
+                regex += re.escape("[")
+        else:
+            regex += re.escape(char)
+    return re.compile(regex, re.DOTALL)
+
+
 def _join(base: str, name: str) -> str:
     return base + name if base == "" or base.endswith("/") else base + "/" + name
 
@@ -110,7 +183,7 @@ def _subdirectories(base: str, pattern: str | None = None) -> list[str]:
         else:
             if name.startswith(".") and not pattern.startswith("."):
                 continue
-            if not fnmatch.fnmatchcase(name, pattern):
+            if not glob_segment_regex(pattern).fullmatch(name):
                 continue
         if os.path.isdir(path):
             result.append(name)
@@ -296,10 +369,12 @@ def refresh_lockfile() -> None:
             os.remove(file)
         except FileNotFoundError:
             pass
+    # Only a missing node_modules is fine: any other failure would leave the
+    # installation half cleared, so it stops the refresh.
     if os.path.islink("node_modules") or os.path.isfile("node_modules"):
         os.remove("node_modules")
-    else:
-        shutil.rmtree("node_modules", ignore_errors=True)
+    elif os.path.lexists("node_modules"):
+        shutil.rmtree("node_modules")
 
 
 def audit_fix(method: str, changesets: bool) -> None:
@@ -459,3 +534,6 @@ if __name__ == "__main__":
     except subprocess.CalledProcessError as error:
         # pnpm already printed what went wrong.
         sys.exit(error.returncode or 1)
+    except OSError as error:
+        say(f"::error::{error}")
+        sys.exit(1)

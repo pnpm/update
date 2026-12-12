@@ -228,6 +228,15 @@ class RefreshLockfileTest(UpdateTest):
         self.assertFalse(self.exists("node_modules"))
         self.assertTrue(self.exists("elsewhere/keep"))
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can delete anything")
+    def test_a_node_modules_that_cannot_be_deleted_stops_the_run(self):
+        self.write("node_modules/locked/file", "")
+        os.chmod(self.path("node_modules/locked"), 0o555)
+        self.addCleanup(os.chmod, self.path("node_modules/locked"), 0o755)
+        result = self.fails(REFRESH_LOCKFILE="true")
+        self.assertIn("::error::", result.output)
+        self.assertNotLogged("update --recursive")
+
     def test_loaded_removes_installation_state_and_preserves_unrelated_pnpm_files(self):
         self.write(".pnpm/.pnpm/lock.yaml", "")
         self.write(".pnpm/keep", "")

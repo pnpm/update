@@ -142,6 +142,36 @@ class ResolveDirectoriesTest(TempDirTest):
         self.assertEqual(update.resolve_directories("p[12]"), ["p1", "p2"])
         self.assertEqual(update.resolve_directories("p?"), ["p1", "p2", "p3", "pa"])
 
+    def test_brackets_follow_the_rules_of_bash(self):
+        self.make("tools/a/package.json", "tools/b/package.json", "tools/1/package.json", "tools/^/package.json")
+        self.assertEqual(update.resolve_directories("tools/[^a]"), ["tools/1", "tools/^", "tools/b"])
+        self.assertEqual(update.resolve_directories("tools/[!a]"), ["tools/1", "tools/^", "tools/b"])
+        self.assertEqual(update.resolve_directories("tools/[a^]"), ["tools/^", "tools/a"])
+        self.assertEqual(update.resolve_directories("tools/[[:alpha:]]"), ["tools/a", "tools/b"])
+        self.assertEqual(update.resolve_directories("tools/[![:alpha:]]"), ["tools/1", "tools/^"])
+        self.assertEqual(update.resolve_directories("tools/[[:digit:]b]"), ["tools/1", "tools/b"])
+        self.assertEqual(update.resolve_directories("tools/[a-b]"), ["tools/a", "tools/b"])
+
+    def test_glob_segment_edge_cases(self):
+        def matches(pattern, name):
+            return bool(update.glob_segment_regex(pattern).fullmatch(name))
+
+        # A leading "]" is a member of the set, and so is a trailing "-".
+        self.assertTrue(matches("[]a]", "]"))
+        self.assertTrue(matches("[a-]", "-"))
+        self.assertFalse(matches("[a-]", "b"))
+        # An unclosed "[" is literal.
+        self.assertTrue(matches("a[b", "a[b"))
+        # A backslash makes the next character literal.
+        self.assertTrue(matches("a\\*", "a*"))
+        self.assertFalse(matches("a\\*", "ab"))
+        # Regular expression syntax in a name or a set is not special.
+        self.assertTrue(matches("a.b+", "a.b+"))
+        self.assertFalse(matches("a.b", "axb"))
+        self.assertTrue(matches("[\\w]", "w"))
+        self.assertFalse(matches("[\\w]", "a"))
+        self.assertTrue(matches("*", "with\nnewline"))
+
     def test_paths_with_spaces_survive(self):
         self.make("my tools/a/package.json")
         self.assertEqual(update.resolve_directories("my tools\nmy tools/*"), ["my tools", "my tools/a"])
