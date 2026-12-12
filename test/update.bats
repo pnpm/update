@@ -25,6 +25,10 @@ setup() {
   export UPDATE_PNPM=false
   export UPDATE_PNPM_MINIMUM_RELEASE_AGE=''
   export NODE=''
+  export DIRECTORIES=.
+  export PNPM_CWD_LOG="$TMP/pnpm-cwd.log"
+  PNPM_CWD_BASE="$(pwd -P)"
+  export PNPM_CWD_BASE
   printf '%s' '{"name":"fixture","devEngines":{"runtime":{"name":"node","version":"^24.4.0"}}}' > package.json
 }
 
@@ -196,4 +200,88 @@ teardown() {
   [ ! -e 'custom store/lock.yaml' ]
   [ -e 'custom store/keep' ]
   [ -e .pnpm/keep ]
+}
+
+# --- directories ----------------------------------------------------------
+
+@test "directories: runs the whole pass in every listed directory" {
+  export UPDATE_PNPM=next-12
+  export DIRECTORIES=$'.\n.config/tools'
+  mkdir -p .config/tools
+  printf '%s' '{"name":"tools"}' > .config/tools/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/: self-update next-12' "$PNPM_CWD_LOG"
+  grep -Fqx '/: runtime set node 24' "$PNPM_CWD_LOG"
+  grep -Fqx '/: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+  grep -Fqx '/.config/tools: self-update next-12' "$PNPM_CWD_LOG"
+  grep -Fqx '/.config/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+  # The nested project pins no runtime.
+  ! grep -Fq '/.config/tools: runtime set node' "$PNPM_CWD_LOG"
+}
+
+@test "directories: globs expand to the directories holding a package.json" {
+  export DIRECTORIES='tools/*'
+  mkdir -p tools/a tools/b tools/not-a-project
+  printf '%s' '{}' > tools/a/package.json
+  printf '%s' '{}' > tools/b/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/tools/a: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+  grep -Fqx '/tools/b: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+  ! grep -Fq '/tools/not-a-project' "$PNPM_CWD_LOG"
+  ! grep -Fq '/: update' "$PNPM_CWD_LOG"
+}
+
+@test "directories: github-actions only applies to the repository root" {
+  export INCLUDE_GITHUB_ACTIONS=true
+  export DIRECTORIES=$'.\ntools'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -Fqx '/: update --recursive --latest --include-github-actions --changeset' "$PNPM_CWD_LOG"
+  grep -Fqx '/tools: update --recursive --latest --changeset' "$PNPM_CWD_LOG"
+}
+
+@test "directories: github-actions without the root is skipped with a notice" {
+  export INCLUDE_GITHUB_ACTIONS=true
+  export DIRECTORIES=tools
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  ! grep -Fq -- '--include-github-actions' "$PNPM_LOG"
+  [[ "$output" == *"does not include the repository root"* ]]
+}
+
+@test "directories: refresh-lockfile applies to each directory" {
+  export REFRESH_LOCKFILE=true
+  export DIRECTORIES=$'.\ntools'
+  mkdir -p tools/node_modules
+  printf '%s' '{}' > tools/package.json
+  touch pnpm-lock.yaml tools/pnpm-lock.yaml
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e pnpm-lock.yaml ]
+  [ ! -e tools/pnpm-lock.yaml ]
+  [ ! -e tools/node_modules ]
+}
+
+@test "directories: a missing directory fails before anything is updated" {
+  export DIRECTORIES=$'.\nmissing'
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"::error::"* ]]
+  [ ! -s "$PNPM_LOG" ]
+}
+
+@test "directories: a failing update stops the run" {
+  export DIRECTORIES=$'tools\n.'
+  mkdir -p tools
+  printf '%s' '{}' > tools/package.json
+  export STUB_FAIL_UPDATE=1
+  run bash "$SCRIPT"
+  [ "$status" -ne 0 ]
+  ! grep -Fq '/: update --recursive' "$PNPM_CWD_LOG"
 }
